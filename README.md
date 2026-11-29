@@ -147,8 +147,9 @@ From the repo root:
 
 ```powershell
 npm --prefix desktop ci
-npm --prefix desktop start
 ```
+
+Then double-click [`bridge-desktop.bat`](./bridge-desktop.bat) in File Explorer, or run `npm --prefix desktop start` from the repo root. The existing `bridge.bat` still launches the terminal version.
 
 Choose a project folder and a free port (for example, `3101`), then click **Start public tunnel**. Repeat with another folder and port (for example, `3102`). When an instance is online, copy its authenticated MCP URL and paste it into the corresponding AI connector. Keep the URL private: it includes that instance’s access token. By default, each Quick Tunnel start creates a temporary URL and a new MCP token.
 
