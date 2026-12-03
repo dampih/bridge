@@ -169,6 +169,8 @@ Every desktop instance starts in **Review**. Use the **Approval mode** dropdown 
 
 Only start a public tunnel for a workspace you intend to share with a trusted AI connector. Click **Stop** to close one instance, or close the window to stop all desktop-managed instances.
 
+A failed instance shows its error and offers **Retry** and **Remove**. Retry starts the same project, port, and tunnel configuration again (named credential storage must still be available) and replaces the failed card once the new instance starts. Remove clears the card from the dashboard for failed or stopped instances; it does not delete the saved project profile or revoke credentials in Cloudflare.
+
 ---
 
 ## Universal MCP Connection

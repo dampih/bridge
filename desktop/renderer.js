@@ -562,7 +562,9 @@ function makeCard(instance) {
     error: $('.instance-error', root),
     actions: $('.instance-actions', root),
     copy: $('.copy-url', root),
+    retry: $('.retry-instance', root),
     stop: $('.stop-instance', root),
+    forget: $('.forget-instance', root),
     feedback: $('.instance-feedback', root),
     modeRow: $('.instance-mode', root),
     modeSelect: $('.mode-select', root),
@@ -575,6 +577,8 @@ function makeCard(instance) {
     approvals: new Map(),
     copying: false,
     stopping: false,
+    retrying: false,
+    removing: false,
   };
   const number = ++nextCardNumber;
   card.name.id = `instance-heading-${number}`;
@@ -586,7 +590,9 @@ function makeCard(instance) {
   card.modeSelect.setAttribute('aria-describedby', card.modeHelp.id);
   card.modeSelect.addEventListener('change', () => setApprovalMode(card));
   card.copy.addEventListener('click', () => copyUrl(card));
+  card.retry.addEventListener('click', () => retryInstance(card));
   card.stop.addEventListener('click', () => stopInstance(card));
+  card.forget.addEventListener('click', () => forgetInstance(card));
   return card;
 }
 
@@ -603,6 +609,8 @@ function renderCard(card) {
   const route = named ? localRoute(instance.port) : '';
   const copyVisible = state === 'online' && Boolean(instance.publicUrl);
   const stopVisible = stoppable.has(state) || state === 'stopping';
+  const retryVisible = state === 'failed';
+  const forgetVisible = state === 'failed' || state === 'stopped';
   text(card.name, safeText(instance.profileName) || folderName(folder));
   text(card.folder, folder || 'Folder unavailable');
   text(card.port, safeText(instance.port));
@@ -613,12 +621,18 @@ function renderCard(card) {
   card.ingress.hidden = !named || state !== 'online';
   message(card.error, safeText(instance.error?.message ?? instance.error));
   setActionVisibility(card.copy, copyVisible, card.root);
+  setActionVisibility(card.retry, retryVisible, card.root);
   setActionVisibility(card.stop, stopVisible, card.root);
-  card.actions.hidden = !copyVisible && !stopVisible;
+  setActionVisibility(card.forget, forgetVisible, card.root);
+  card.actions.hidden = !copyVisible && !stopVisible && !retryVisible && !forgetVisible;
   unavailable(card.copy, card.copying);
   unavailable(card.stop, state === 'stopping');
+  unavailable(card.retry, card.retrying);
+  unavailable(card.forget, card.removing);
   text(card.copy, card.copying ? 'Copying…' : 'Copy MCP URL');
   text(card.stop, state === 'stopping' ? 'Stopping…' : 'Stop tunnel');
+  text(card.retry, card.retrying ? 'Retrying…' : 'Retry');
+  text(card.forget, card.removing ? 'Removing…' : 'Remove');
   card.modeRow.hidden = state !== 'online';
   card.modeSelect.disabled = card.changingMode;
   card.modeSelect.value = instance.approvalMode;
@@ -682,6 +696,42 @@ async function stopInstance(card) {
   }
 }
 
+async function retryInstance(card) {
+  if (card.retrying || card.removing || card.instance.status !== 'failed') return;
+  card.retrying = true;
+  renderCard(card);
+  message(card.feedback, '');
+  announce(`Retrying the tunnel on port ${safeText(card.instance.port)}.`);
+  try {
+    await bridge.retry(card.instance.id);
+    card.forgotten = true;
+    card.retrying = false;
+    renderCard(card);
+  } catch (error) {
+    message(card.feedback, errorMessage(error, 'Could not retry this tunnel.'));
+    announce(card.feedback.textContent);
+    card.retrying = false;
+    renderCard(card);
+  }
+}
+
+async function forgetInstance(card) {
+  if (card.removing || card.retrying || !['failed', 'stopped'].includes(card.instance.status)) return;
+  card.removing = true;
+  renderCard(card);
+  message(card.feedback, '');
+  announce(`Removing the instance on port ${safeText(card.instance.port)}.`);
+  try {
+    await bridge.forget(card.instance.id);
+    card.forgotten = true;
+  } catch (error) {
+    message(card.feedback, errorMessage(error, 'Could not remove this instance.'));
+    announce(card.feedback.textContent);
+    card.removing = false;
+    renderCard(card);
+  }
+}
+
 function focusInstance(id) {
   pendingInstanceFocus = id;
   const root = cards.get(id)?.root;
@@ -718,6 +768,12 @@ function applySnapshot(instances) {
   const retained = [];
   for (const [id, card] of cards) {
     if (current.has(id)) continue;
+    if (card.forgotten) {
+      if (card.root.contains(document.activeElement)) document.getElementById('main')?.focus({ preventScroll: true });
+      card.root.remove();
+      cards.delete(id);
+      continue;
+    }
     retained.push([id, card]);
     const { status } = card.instance;
     if (stoppable.has(status) || status === 'stopping') changes.push(`Tunnel on port ${safeText(card.instance.port)} is no longer active.`);

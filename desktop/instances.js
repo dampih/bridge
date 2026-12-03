@@ -116,6 +116,7 @@ class InstanceManager {
       tunnelMode: namedTunnel ? 'named' : 'quick', namedOrigin: namedTunnel?.publicUrl, connectorToken: namedTunnel?.connectorToken,
       status: 'starting-server', publicUrl: null, error: null, logs: [], approvals: new Map(), approvalMode: 'review'
     };
+    instance.launch = { folder, port, profileName, namedTunnel };
     for (const [id, item] of this.instances) {
       if (this.instances.size < 25) break;
       if (!activeStatuses.has(item.status)) this.instances.delete(id);
@@ -266,6 +267,30 @@ class InstanceManager {
     if (!activeStatuses.has(instance.status) || instance.status === 'stopping') return;
     instance.error = this.redact(instance, message);
     return this.stop(instance.id, 'failed');
+  }
+
+  forget(id) {
+    const instance = this.instances.get(id);
+    if (!instance) return false;
+    if (activeStatuses.has(instance.status) || instance.status === 'stopping') {
+      throw new Error('Stop this instance before removing it.');
+    }
+    this.instances.delete(id);
+    this.emit();
+    return true;
+  }
+
+  retry(id) {
+    const instance = this.instances.get(id);
+    if (!instance) throw new Error('This instance no longer exists.');
+    if (instance.status !== 'failed') throw new Error('Only a failed instance can be retried.');
+    const launch = instance.launch;
+    const replacement = this.start(launch);
+    instance.stopping = instance.stopping.then(() => {
+      this.instances.delete(id);
+      this.emit();
+    });
+    return replacement;
   }
 
   stop(id, finalStatus = 'stopped') {

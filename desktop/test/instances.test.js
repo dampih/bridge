@@ -52,6 +52,42 @@ test('an unconfirmed mode change stops only the affected instance', async () => 
   assert.equal(manager.instances.get('b').status, 'online');
 });
 
+test('a failed instance can be retried and removed', { timeout: 15000 }, async t => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'bridge-retry-'));
+  const folder = path.join(home, 'project');
+  await fs.mkdir(folder);
+  const reservation = await listener();
+  const port = reservation.address().port;
+  t.after(async () => {
+    if (reservation.listening) await close(reservation);
+    await fs.rm(home, { recursive: true, force: true });
+  });
+  const manager = new InstanceManager({
+    resolveTunnel: () => 'mock-cloudflared',
+    startTunnel() {
+      return spawn(process.execPath, ['-e', "console.log('https://retry.trycloudflare.com'); setInterval(() => {}, 1000)"], {
+        stdio: ['ignore', 'pipe', 'pipe']
+      });
+    }
+  });
+  t.after(() => manager.shutdown());
+  const failed = manager.start({ folder: await fs.realpath(folder), port });
+  await waitFor(() => manager.list().find(item => item.id === failed)?.status === 'failed');
+  assert.match(manager.list()[0].error, /already in use/);
+  assert.throws(() => manager.retry('missing'), /no longer exists/);
+  // Retrying while the port is still occupied leaves a failed replacement, not a crash.
+  const blocked = manager.retry(failed);
+  await waitFor(() => manager.list().find(item => item.id === blocked)?.status === 'failed');
+  assert.match(manager.list().find(item => item.id === blocked).error, /already in use/);
+  await close(reservation);
+  const replaced = manager.retry(blocked);
+  await waitFor(() => manager.list().find(item => item.id === replaced)?.status === 'online');
+  await waitFor(() => !manager.list().some(item => item.id === failed));
+  await manager.stop(replaced);
+  assert.equal(manager.forget(replaced), true);
+  assert.deepEqual(manager.list(), []);
+});
+
 test('desktop manages two isolated MCP servers, approvals, conflicts and shutdown', { timeout: 20000 }, async t => {
   const home = await fs.mkdtemp(path.join(os.tmpdir(), 'bridge-desktop-'));
   const folders = await Promise.all(['project-a', 'project-b'].map(async name => {
@@ -179,11 +215,17 @@ test('desktop manages two isolated MCP servers, approvals, conflicts and shutdow
   await expectReview(a, portA, tokenA, 5);
 
   await fetch(localUrl(portA, `/api/status?token=${tokenA}`), { signal: AbortSignal.timeout(3000) });
+  assert.throws(() => manager.forget(b), /Stop this instance/);
+  assert.throws(() => manager.retry(a), /Only a failed instance/);
+  await manager.stop(a);
+  assert.equal(get(a).status, 'stopped');
+  assert.equal((await status(portB, tokenB)).status, 200);
+  assert.equal(manager.forget(a), true);
+  assert.equal(get(a), undefined);
+  assert.equal(manager.forget('missing'), false);
   assert.ok(!JSON.stringify(manager.list()).includes(tokenA));
   assert.ok(!JSON.stringify(manager.list()).includes(tokenB));
   assert.ok(!(await fs.readFile(path.join(home, '.bridge', 'logs', 'server_requests.log'), 'utf8')).includes(tokenA));
-  await manager.stop(a);
-  assert.equal(get(a).status, 'stopped');
   assert.equal((await status(portB, tokenB)).status, 200);
   const restarted = manager.start(namedOptions);
   const restartChild = await waitFor(() => tunnels.find(item => item !== namedChild && item.args.at(-1) === 'run'));
