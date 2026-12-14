@@ -25,7 +25,7 @@ const manager = new InstanceManager({
 const notifier = createApprovalNotifier({
   Notification,
   getWindow: () => window,
-  isSupported: () => process.platform === 'win32' && Notification.isSupported(),
+  isSupported: () => (process.platform === 'win32' || process.platform === 'darwin') && Notification.isSupported(),
   isPending: ({ instanceId, requestId }) => manager.instances.get(instanceId)?.approvals.has(requestId)
 });
 

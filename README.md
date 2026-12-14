@@ -139,17 +139,26 @@ If a named tunnel is configured, it uses the saved Cloudflare ingress at `localh
 
 ---
 
-## Bridge Desktop (Windows)
+## Bridge Desktop (Windows and macOS)
 
-Use the desktop dashboard to manage several projects from one window. It runs from this checkout, separately from the npm CLI. You need **Node.js 22.12 or later** and [Cloudflare `cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/). The app looks for `cloudflared.exe` in the repo root, on `PATH`, or in `~/.bridge/bin` (where the CLI caches it).
+Use the desktop dashboard to manage several projects from one window. It runs from this checkout, separately from the npm CLI. You need **Node.js 22.12 or later** and [Cloudflare `cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/). The app looks for `cloudflared` (`cloudflared.exe` on Windows) in the repo root, on `PATH`, or in `~/.bridge/bin` (where the CLI caches it).
 
-From the repo root:
+From the repo root, install the desktop dependencies once:
 
-```powershell
+```bash
 npm --prefix desktop ci
 ```
 
-Then double-click [`bridge-desktop.bat`](./bridge-desktop.bat) in File Explorer, or run `npm --prefix desktop start` from the repo root. The existing `bridge.bat` still launches the terminal version.
+Then launch the dashboard:
+
+| Platform | Launcher |
+| :--- | :--- |
+| Windows | Double-click [`bridge-desktop.bat`](./bridge-desktop.bat), or run `npm --prefix desktop start`. |
+| macOS | Double-click [`bridge-desktop.command`](./bridge-desktop.command). If macOS blocks it, run `chmod +x bridge-desktop.command` once, or right-click → **Open**. |
+
+The existing `bridge.bat` still launches the terminal version.
+
+On macOS, native notifications require the app to be allowed in **System Settings → Notifications**; when running from source the first prompt may appear as `Electron`.
 
 Choose a project folder and a free port (for example, `3101`), then click **Start public tunnel**. Repeat with another folder and port (for example, `3102`). When an instance is online, copy its authenticated MCP URL and paste it into the corresponding AI connector. Keep the URL private: it includes that instance’s access token. By default, each Quick Tunnel start creates a temporary URL and a new MCP token.
 
@@ -163,7 +172,7 @@ Use **Project profiles** to save a name, folder, and port for a project you use 
 
 The **Cloudflare connector token** starts `cloudflared`; the distinct **MCP token** authenticates your AI client. Both are encrypted using the OS credential protection exposed by Electron, never stored as plaintext. When editing, leave the connector field blank to keep its token, or paste a replacement and restart the instance to use it. Changing the port also requires updating the Cloudflare service. Use a different Named Tunnel and hostname for each project, and don't run another connector for the same tunnel against a different workspace. Switching to Quick or deleting the profile removes its saved credentials but does not stop a running instance or revoke credentials in Cloudflare. Quick Tunnel remains available without secure storage.
 
-When Bridge Desktop is not focused, it can show a Windows notification for a new approval request. Click it to return to the corresponding instance card; the notification itself cannot approve or deny anything. If Windows suppresses notifications (for example, due to notification settings or Do Not Disturb), review pending requests in the dashboard.
+When Bridge Desktop is not focused, it can show a system notification (Windows notification or macOS Notification Center) for a new approval request. Click it to return to the corresponding instance card; the notification itself cannot approve or deny anything. If the OS suppresses notifications (for example, due to notification settings or Do Not Disturb), review pending requests in the dashboard.
 
 Every desktop instance starts in **Review**. Use the **Approval mode** dropdown on an online instance to switch between Review, Default, Auto, and Turbo without restarting or affecting other instances. **Turbo** requires confirmation because it stops asking for approval on new actions; pending requests still need a decision. Mode changes are not saved for future launches.
 
